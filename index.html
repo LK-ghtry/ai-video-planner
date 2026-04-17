@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Video Planner — 从念头到成片</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Noto+Sans+SC:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131c;
+    --surface2: #1c1c2a;
+    --border: rgba(255,255,255,0.06);
+    --border-hover: rgba(255,255,255,0.14);
+    --accent: #7c6af7;
+    --accent2: #f26cf7;
+    --accent3: #6af7c8;
+    --text: #e8e8f0;
+    --text-muted: #6e6e8a;
+    --text-dim: #3a3a52;
+    --agent-director: #7c6af7;
+    --agent-art: #f26cf7;
+    --agent-char: #f7c16a;
+    --agent-script: #6af7c8;
+    --agent-board: #6aadf7;
+    --agent-prompt: #f76a8a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans SC', sans-serif;
+    font-weight: 300;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Grid pattern */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px),
+                      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 0 24px 80px;
+  }
+
+  /* Header */
+  header {
+    padding: 48px 0 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .logo-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.8); }
+  }
+
+  .logo-text {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(32px, 6vw, 52px);
+    font-weight: 800;
+    line-height: 1.1;
+    background: linear-gradient(135deg, var(--text) 0%, var(--accent) 60%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .subtitle {
+    font-size: 15px;
+    color: var(--text-muted);
+    font-weight: 300;
+    line-height: 1.6;
+    max-width: 540px;
+  }
+
+  /* API Key bar */
+  .api-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 32px;
+  }
+
+  .api-bar label {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-weight: 400;
+  }
+
+  .api-bar input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'Noto Sans SC', monospace;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+  }
+
+  .api-bar input::placeholder { color: var(--text-dim); }
+
+  .provider-select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 12px;
+    padding: 6px 10px;
+    outline: none;
+    cursor: pointer;
+    font-family: 'Noto Sans SC', sans-serif;
+  }
+
+  /* Section labels */
+  .section-label {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Form card */
+  .form-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .form-group.full { grid-column: 1 / -1; }
+
+  .form-group label {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+  }
+
+  .form-group input,
+  .form-group textarea,
+  .form-group select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Noto Sans SC', sans-serif;
+    font-size: 14px;
+    font-weight: 300;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    resize: vertical;
+  }
+
+  .form-group input:focus,
+  .form-group textarea:focus,
+  .form-group select:focus {
+    border-color: var(--accent);
+  }
+
+  .form-group select option { background: var(--surface2); }
+
+  /* Style chips */
+  .chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip {
+    padding: 6px 14px;
+    border-radius: 100px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    user-select: none;
+    background: transparent;
+  }
+
+  .chip:hover { border-color: var(--border-hover); color: var(--text); }
+  .chip.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 16px rgba(124,106,247,0.3);
+  }
+
+  /* Generate button */
+  .btn-generate {
+    width: 100%;
+    padding: 16px 24px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border: none;
+    border-radius: 12px;
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-generate::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .btn-generate:hover::before { opacity: 1; }
+  .btn-generate:hover { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(124,106,247,0.35); }
+  .btn-generate:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-generate span { position: relative; z-index: 1; }
+
+  /* Agent pipeline */
+  .pipeline {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+
+  .agent-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .agent-card.active { border-color: var(--agent-color); }
+  .agent-card.done { border-color: rgba(106,247,200,0.3); }
+
+  .agent-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 20px;
+    cursor: pointer;
+  }
+
+  .agent-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    position: relative;
+  }
+
+  .agent-icon.loading::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    border-top-color: var(--agent-color);
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .agent-meta { flex: 1; }
+
+  .agent-name {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    margin-bottom: 2px;
+  }
+
+  .agent-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .agent-status {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+  }
+
+  .status-idle { color: var(--text-dim); }
+  .status-running { color: var(--accent); animation: blink 1s ease-in-out infinite; }
+  .status-done { color: var(--accent3); }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+  .agent-output {
+    padding: 0 20px 20px;
+    display: none;
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    padding-top: 16px;
+  }
+
+  .agent-output.visible { display: block; }
+
+  .output-text {
+    font-size: 13px;
+    line-height: 1.8;
+    color: var(--text);
+    white-space: pre-wrap;
+    font-weight: 300;
+  }
+
+  /* Chat section */
+  .chat-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    margin-top: 24px;
+  }
+
+  .chat-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 0.06em;
+  }
+
+  .chat-messages {
+    padding: 20px;
+    max-height: 400px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .chat-msg {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+
+  .chat-msg.user { flex-direction: row-reverse; }
+
+  .msg-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+    font-weight: 600;
+  }
+
+  .msg-avatar.ai { background: var(--surface2); color: var(--accent); }
+  .msg-avatar.user { background: var(--accent); color: #fff; }
+
+  .msg-content {
+    max-width: 75%;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+  }
+
+  .chat-msg.ai .msg-content {
+    background: var(--surface2);
+    color: var(--text);
+    border-radius: 2px 10px 10px 10px;
+  }
+
+  .chat-msg.user .msg-content {
+    background: var(--accent);
+    color: #fff;
+    border-radius: 10px 2px 10px 10px;
+  }
+
+  .chat-input-row {
+    display: flex;
+    gap: 10px;
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .chat-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'Noto Sans SC', sans-serif;
+    font-size: 13px;
+    font-weight: 300;
+    padding: 10px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    resize: none;
+  }
+
+  .chat-input:focus { border-color: var(--accent); }
+
+  .btn-send {
+    padding: 10px 20px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .btn-send:hover { background: var(--accent2); transform: translateY(-1px); }
+  .btn-send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* Export button */
+  .btn-export {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    background: transparent;
+    border: 1px solid var(--accent3);
+    border-radius: 10px;
+    color: var(--accent3);
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    margin-top: 16px;
+  }
+
+  .btn-export:hover {
+    background: rgba(106,247,200,0.08);
+    transform: translateY(-1px);
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface2);
+    border: 1px solid var(--border-hover);
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-size: 13px;
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-dim);
+  }
+
+  .empty-state .big-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+  .empty-state p { font-size: 14px; line-height: 1.7; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--text-dim); border-radius: 2px; }
+
+  /* Mobile */
+  @media (max-width: 600px) {
+    .form-grid { grid-template-columns: 1fr; }
+    h1 { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo-row">
+      <div class="logo-dot"></div>
+      <span class="logo-text">AI Video Planner</span>
+    </div>
+    <h1>从念头到成片</h1>
+    <p class="subtitle">输入一个模糊的想法，7个AI Agent协作为你生成完整的视频制作方案——脚本、分镜、提示词，一次输出。</p>
+  </header>
+
+  <!-- API Key -->
+  <div class="api-bar">
+    <label>API KEY</label>
+    <input type="password" id="apiKey" placeholder="sk-ant-... 或其他Provider的Key" />
+    <select class="provider-select" id="provider">
+      <option value="claude">Claude (Anthropic)</option>
+      <option value="deepseek">DeepSeek</option>
+      <option value="gemini">Gemini</option>
+      <option value="openai">OpenAI</option>
+    </select>
+  </div>
+
+  <!-- Form -->
+  <div class="section-label">创意输入</div>
+  <div class="form-card">
+    <div class="form-grid">
+      <div class="form-group full">
+        <label>你的核心念头（越具体越好）</label>
+        <textarea id="idea" rows="3" placeholder="例如：做一个关于孤独感的短视频，给20-30岁在大城市打拼的年轻人看，有点文艺，有点治愈"></textarea>
+      </div>
+      <div class="form-group">
+        <label>目标受众</label>
+        <input type="text" id="audience" placeholder="例如：20-30岁都市白领" />
+      </div>
+      <div class="form-group">
+        <label>视频时长</label>
+        <select id="duration">
+          <option value="30秒以内">30秒以内（短视频）</option>
+          <option value="60秒左右" selected>60秒左右（1分钟）</option>
+          <option value="2-3分钟">2-3分钟（中短片）</option>
+          <option value="5分钟以上">5分钟以上（长内容）</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>发布平台</label>
+        <select id="platform">
+          <option value="抖音/TikTok">抖音 / TikTok</option>
+          <option value="YouTube">YouTube</option>
+          <option value="小红书">小红书</option>
+          <option value="B站">B站</option>
+          <option value="Instagram">Instagram</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>主角/角色（可不填）</label>
+        <input type="text" id="character" placeholder="例如：一个戴眼镜的年轻女性" />
+      </div>
+    </div>
+
+    <div class="form-group" style="margin-bottom:20px">
+      <label>视觉风格</label>
+      <div class="chip-group" id="styleChips">
+        <div class="chip active" data-value="电影感">电影感</div>
+        <div class="chip" data-value="动画风">动画风</div>
+        <div class="chip" data-value="赛博朋克">赛博朋克</div>
+        <div class="chip" data-value="日系小清新">日系小清新</div>
+        <div class="chip" data-value="极简主义">极简主义</div>
+        <div class="chip" data-value="复古胶片">复古胶片</div>
+        <div class="chip" data-value="国风水墨">国风水墨</div>
+        <div class="chip" data-value="纪录片风">纪录片风</div>
+      </div>
+    </div>
+
+    <button class="btn-generate" id="btnGenerate" onclick="startGeneration()">
+      <span>🎬 启动 Agent 流水线</span>
+    </button>
+  </div>
+
+  <!-- Agent pipeline output -->
+  <div class="section-label">Agent 工作流</div>
+  <div class="pipeline" id="pipeline">
+    <div class="empty-state">
+      <div class="big-icon">⬡</div>
+      <p>填写创意输入，点击「启动 Agent 流水线」<br>7个Agent将依次为你生成完整方案</p>
+    </div>
+  </div>
+
+  <!-- Export button (hidden until done) -->
+  <div id="exportArea" style="display:none">
+    <button class="btn-export" onclick="exportPlan()">
+      ↓ 导出完整制作方案（Markdown）
+    </button>
+  </div>
+
+  <!-- Chat section (hidden until first generation) -->
+  <div id="chatSection" style="display:none">
+    <div class="section-label" style="margin-top:32px">迭代调整</div>
+    <div class="chat-section">
+      <div class="chat-header">与 Director Agent 对话 — 修改任何部分</div>
+      <div class="chat-messages" id="chatMessages"></div>
+      <div class="chat-input-row">
+        <textarea class="chat-input" id="chatInput" rows="2"
+          placeholder="例如：帮我把第三个分镜改成室外夜景，角色情绪更压抑一些…"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendChat();}"></textarea>
+        <button class="btn-send" id="btnSend" onclick="sendChat()">发送</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────
+let selectedStyle = '电影感';
+let generatedPlan = {};
+let chatHistory = [];
+let isGenerating = false;
+
+// ─── Style chips ─────────────────────────────────────────────────────
+document.querySelectorAll('.chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    selectedStyle = chip.dataset.value;
+  });
+});
+
+// ─── Provider config ─────────────────────────────────────────────────
+function getProviderConfig(provider, apiKey) {
+  const configs = {
+    claude: {
+      url: 'https://api.anthropic.com/v1/messages',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      buildBody: (systemPrompt, userMsg, history) => ({
+        model: 'claude-sonnet-4-5',
+        max_tokens: 2000,
+        system: systemPrompt,
+        messages: [...history, { role: 'user', content: userMsg }]
+      }),
+      extractText: (data) => data.content?.[0]?.text || ''
+    },
+    deepseek: {
+      url: 'https://api.deepseek.com/v1/chat/completions',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+      buildBody: (systemPrompt, userMsg, history) => ({
+        model: 'deepseek-chat',
+        messages: [{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: userMsg }]
+      }),
+      extractText: (data) => data.choices?.[0]?.message?.content || ''
+    },
+    gemini: {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      headers: { 'Content-Type': 'application/json' },
+      buildBody: (systemPrompt, userMsg, history) => ({
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents: [...history.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+                   { role: 'user', parts: [{ text: userMsg }] }]
+      }),
+      extractText: (data) => data.candidates?.[0]?.content?.parts?.[0]?.text || ''
+    },
+    openai: {
+      url: 'https://api.openai.com/v1/chat/completions',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+      buildBody: (systemPrompt, userMsg, history) => ({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'system', content: systemPrompt }, ...history, { role: 'user', content: userMsg }]
+      }),
+      extractText: (data) => data.choices?.[0]?.message?.content || ''
+    }
+  };
+  return configs[provider];
+}
+
+async function callAI(systemPrompt, userMsg, history = []) {
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const provider = document.getElementById('provider').value;
+  if (!apiKey) { showToast('请先填写 API Key'); throw new Error('No API Key'); }
+
+  const cfg = getProviderConfig(provider, apiKey);
+  const body = cfg.buildBody(systemPrompt, userMsg, history);
+
+  const res = await fetch(cfg.url, {
+    method: 'POST',
+    headers: cfg.headers,
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`API Error ${res.status}: ${err}`);
+  }
+
+  const data = await res.json();
+  return cfg.extractText(data);
+}
+
+// ─── Agents ──────────────────────────────────────────────────────────
+const AGENTS = [
+  {
+    id: 'director',
+    name: 'Director Agent',
+    desc: '整体创意定位 · 视觉基调',
+    icon: '🎬',
+    color: 'var(--agent-director)',
+    getPrompt: (ctx) => ({
+      system: `你是一位顶级视频导演，擅长把模糊的创意念头转化为清晰的创作方向。
+你的输出要简洁有力，使用中文，格式化输出，分点说明。`,
+      user: `用户的创意念头：${ctx.idea}
+目标受众：${ctx.audience}
+时长：${ctx.duration}
+平台：${ctx.platform}
+视觉风格：${ctx.style}
+
+请输出：
+1. 核心主题（一句话）
+2. 情感基调（2-3个关键词）
+3. 叙事策略（如何讲这个故事，2-3句）
+4. 差异化亮点（这个视频与同类的不同之处）
+5. 制作难点预警（可能遇到的挑战）`
+    })
+  },
+  {
+    id: 'art',
+    name: 'Art Director Agent',
+    desc: '视觉语言 · 色彩方案 · 镜头风格',
+    icon: '🎨',
+    color: 'var(--agent-art)',
+    getPrompt: (ctx) => ({
+      system: `你是视觉艺术总监，专注于视频的视觉语言设计。输出具体可操作的视觉方案，使用中文。`,
+      user: `基于以下创意方向，设计视觉语言方案：
+
+${ctx.directorOutput}
+
+用户偏好风格：${ctx.style}
+主角描述：${ctx.character || '未指定'}
+
+请输出：
+1. 主色调方案（2-3个主色 + 具体色值或描述）
+2. 画面质感（光线风格、景深、颗粒感等）
+3. 镜头语言（运镜方式偏好、景别比例）
+4. 画幅比例及理由
+5. 后期色调关键词（用于生成视频时的风格描述）`
+    })
+  },
+  {
+    id: 'character',
+    name: 'Character Designer Agent',
+    desc: '角色设计 · 一致性锁定',
+    icon: '👤',
+    color: 'var(--agent-char)',
+    getPrompt: (ctx) => ({
+      system: `你是角色设计师，负责为AI视频生成建立角色一致性锁定描述。这段描述将在后续所有分镜中作为固定参考携带，防止角色漂移。输出中文+英文双语（英文用于AI图像生成提示词）。`,
+      user: `用户原始描述：${ctx.character || '未指定，请根据主题设计一个合适的角色'}
+视频主题：${ctx.idea}
+视觉风格：${ctx.style}
+艺术方向：${ctx.artOutput}
+
+请输出角色一致性卡片：
+1. 角色名称 / 代号
+2. 外貌锁定描述（中文，详细）
+3. 外貌英文提示词（用于Midjourney/Flux，尽量精确）
+4. 服装与道具
+5. 情绪特征（这个角色的默认表情/气质）
+6. 在不同场景中的外貌注意事项`
+    })
+  },
+  {
+    id: 'script',
+    name: 'Scriptwriter Agent',
+    desc: '分场景叙事 · 旁白文案',
+    icon: '✍️',
+    color: 'var(--agent-script)',
+    getPrompt: (ctx) => ({
+      system: `你是专业视频编剧，擅长为短视频设计分场景叙事结构。输出结构化剧本，使用中文。`,
+      user: `创意方向：${ctx.directorOutput}
+
+视频时长：${ctx.duration}
+平台：${ctx.platform}
+
+请输出分场景剧本：
+（根据时长合理安排场景数，60秒建议4-6个场景）
+
+每个场景包含：
+- 场景编号和名称
+- 时间长度（秒）
+- 画面内容（发生了什么）
+- 旁白/字幕文案（如有）
+- 情绪节拍（这一刻的情感）
+- 转场方式
+
+最后附：整体节奏说明`
+    })
+  },
+  {
+    id: 'storyboard',
+    name: 'Storyboard Artist Agent',
+    desc: '分镜板 · 镜头语言设计',
+    icon: '🎞️',
+    color: 'var(--agent-board)',
+    getPrompt: (ctx) => ({
+      system: `你是分镜师，将剧本转化为精确的镜头语言描述。这是生成AI视频的最关键步骤，每个分镜描述需要精确到可以直接用于AI视频生成提示词。输出中文。`,
+      user: `剧本：
+${ctx.scriptOutput}
+
+角色一致性卡片：
+${ctx.characterOutput}
+
+艺术方向：
+${ctx.artOutput}
+
+请为每个场景输出分镜描述，每个分镜包含：
+- 分镜编号（场景-镜头）
+- 景别（特写/近景/中景/远景/全景）
+- 构图描述（主体位置、背景元素）
+- 运镜方式（固定/推/拉/摇/跟/航拍等）
+- 时长（秒）
+- 画面核心元素
+- 光线描述
+- 情绪服务（这个镜头的情感作用）`
+    })
+  },
+  {
+    id: 'promptwriter',
+    name: 'Prompt Writer Agent',
+    desc: '生成可用的AI提示词',
+    icon: '⚡',
+    color: 'var(--agent-prompt)',
+    getPrompt: (ctx) => ({
+      system: `你是AI视频/图像生成的提示词专家，将分镜描述翻译为各平台可直接使用的提示词。输出中英文对照。`,
+      user: `分镜内容：
+${ctx.storyboardOutput}
+
+角色英文提示词基础：
+${ctx.characterOutput}
+
+艺术方向色调关键词：
+${ctx.artOutput}
+
+请为每个分镜输出：
+
+【分镜X-X】
+• Midjourney/Flux提示词（英文，图像静帧用）：
+• Kling/Runway/Veo视频提示词（英文，动态视频用）：
+• 配乐情绪关键词（中文）：
+• 预估难度：⭐-⭐⭐⭐⭐⭐
+
+最后输出：
+【工具链推荐】
+• 图像生成：...
+• 视频生成：...
+• 配音：...
+• 背景音乐：...
+• 剪辑：...`
+    })
+  }
+];
+
+// ─── Main generation flow ─────────────────────────────────────────────
+async function startGeneration() {
+  if (isGenerating) return;
+
+  const idea = document.getElementById('idea').value.trim();
+  if (!idea) { showToast('请填写你的核心念头'); return; }
+  if (!document.getElementById('apiKey').value.trim()) { showToast('请填写 API Key'); return; }
+
+  isGenerating = true;
+  document.getElementById('btnGenerate').disabled = true;
+  document.getElementById('exportArea').style.display = 'none';
+  chatHistory = [];
+  generatedPlan = {};
+
+  const ctx = {
+    idea,
+    audience: document.getElementById('audience').value || '通用受众',
+    duration: document.getElementById('duration').value,
+    platform: document.getElementById('platform').value,
+    style: selectedStyle,
+    character: document.getElementById('character').value
+  };
+
+  // Render agent cards
+  const pipeline = document.getElementById('pipeline');
+  pipeline.innerHTML = '';
+  AGENTS.forEach(agent => {
+    pipeline.innerHTML += `
+      <div class="agent-card" id="card-${agent.id}" style="--agent-color:${agent.color}">
+        <div class="agent-header" onclick="toggleOutput('${agent.id}')">
+          <div class="agent-icon" id="icon-${agent.id}" style="background:${agent.color}20; color:${agent.color}">
+            ${agent.icon}
+          </div>
+          <div class="agent-meta">
+            <div class="agent-name" style="color:${agent.color}">${agent.name}</div>
+            <div class="agent-desc">${agent.desc}</div>
+          </div>
+          <span class="agent-status status-idle" id="status-${agent.id}">待机</span>
+        </div>
+        <div class="agent-output" id="output-${agent.id}">
+          <div class="output-text" id="text-${agent.id}"></div>
+        </div>
+      </div>`;
+  });
+
+  // Run agents sequentially
+  try {
+    // 1. Director
+    await runAgent('director', AGENTS[0].getPrompt(ctx).system, AGENTS[0].getPrompt(ctx).user);
+    ctx.directorOutput = generatedPlan.director;
+
+    // 2. Art Director
+    await runAgent('art', AGENTS[1].getPrompt(ctx).system, AGENTS[1].getPrompt(ctx).user);
+    ctx.artOutput = generatedPlan.art;
+
+    // 3. Character
+    await runAgent('character', AGENTS[2].getPrompt(ctx).system, AGENTS[2].getPrompt(ctx).user);
+    ctx.characterOutput = generatedPlan.character;
+
+    // 4. Script
+    await runAgent('script', AGENTS[3].getPrompt(ctx).system, AGENTS[3].getPrompt(ctx).user);
+    ctx.scriptOutput = generatedPlan.script;
+
+    // 5. Storyboard
+    await runAgent('storyboard', AGENTS[4].getPrompt(ctx).system, AGENTS[4].getPrompt(ctx).user);
+    ctx.storyboardOutput = generatedPlan.storyboard;
+
+    // 6. Prompt Writer
+    await runAgent('promptwriter', AGENTS[5].getPrompt(ctx).system, AGENTS[5].getPrompt(ctx).user);
+
+    // Done
+    document.getElementById('exportArea').style.display = 'block';
+    document.getElementById('chatSection').style.display = 'block';
+    document.getElementById('chatMessages').innerHTML = '';
+    addChatMessage('ai', `🎬 方案生成完成！\n\n我已经为你完成了从创意定位到提示词的全套制作方案。\n\n你可以直接问我调整任何部分，比如：\n• "帮我把第二个场景的情绪改成更欢快的"\n• "角色能换成男性吗？"\n• "提示词能优化得更适合 Kling 吗？"`);
+
+    // Build chat context
+    chatHistory = [{
+      role: 'user',
+      content: `这是我们已生成的完整制作方案：\n\n[Director]\n${generatedPlan.director}\n\n[Art Director]\n${generatedPlan.art}\n\n[Character]\n${generatedPlan.character}\n\n[Script]\n${generatedPlan.script}\n\n[Storyboard]\n${generatedPlan.storyboard}\n\n[Prompts]\n${generatedPlan.promptwriter}`
+    }, {
+      role: 'assistant',
+      content: '好的，我已了解完整方案。请告诉我你想调整哪里？'
+    }];
+
+    showToast('✨ 全部生成完成！');
+  } catch (e) {
+    showToast('生成出错：' + e.message);
+    console.error(e);
+  }
+
+  isGenerating = false;
+  document.getElementById('btnGenerate').disabled = false;
+}
+
+async function runAgent(id, systemPrompt, userMsg) {
+  const card = document.getElementById(`card-${id}`);
+  const icon = document.getElementById(`icon-${id}`);
+  const status = document.getElementById(`status-${id}`);
+  const output = document.getElementById(`output-${id}`);
+  const text = document.getElementById(`text-${id}`);
+
+  // Activate
+  card.classList.add('active');
+  icon.classList.add('loading');
+  status.textContent = '运行中';
+  status.className = 'agent-status status-running';
+  output.classList.add('visible');
+  text.textContent = '思考中…';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  try {
+    const result = await callAI(systemPrompt, userMsg);
+    generatedPlan[id] = result;
+    text.textContent = result;
+    card.classList.remove('active');
+    card.classList.add('done');
+    icon.classList.remove('loading');
+    status.textContent = '完成 ✓';
+    status.className = 'agent-status status-done';
+  } catch (e) {
+    text.textContent = '错误：' + e.message;
+    icon.classList.remove('loading');
+    status.textContent = '错误';
+    status.className = 'agent-status';
+    throw e;
+  }
+}
+
+// ─── Chat ─────────────────────────────────────────────────────────────
+async function sendChat() {
+  const input = document.getElementById('chatInput');
+  const msg = input.value.trim();
+  if (!msg || isGenerating) return;
+
+  input.value = '';
+  addChatMessage('user', msg);
+
+  const btn = document.getElementById('btnSend');
+  btn.disabled = true;
+  isGenerating = true;
+
+  const thinkingEl = addChatMessage('ai', '思考中…');
+
+  try {
+    const systemPrompt = `你是AI视频制作导演兼统筹，负责根据用户反馈修改已有的视频制作方案。
+已有方案的上下文在对话历史中。
+当用户要求修改时，直接输出修改后的内容，同时说明你修改了什么、为什么这样改。
+保持简洁专业，使用中文。`;
+
+    const result = await callAI(systemPrompt, msg, chatHistory);
+    thinkingEl.textContent = result;
+    chatHistory.push({ role: 'user', content: msg });
+    chatHistory.push({ role: 'assistant', content: result });
+  } catch (e) {
+    thinkingEl.textContent = '出错：' + e.message;
+  }
+
+  btn.disabled = false;
+  isGenerating = false;
+}
+
+function addChatMessage(role, text) {
+  const msgs = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = `chat-msg ${role}`;
+  div.innerHTML = `
+    <div class="msg-avatar ${role}">${role === 'ai' ? '🎬' : '你'}</div>
+    <div class="msg-content">${text}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  return div.querySelector('.msg-content');
+}
+
+// ─── Toggle output ─────────────────────────────────────────────────────
+function toggleOutput(id) {
+  const output = document.getElementById(`output-${id}`);
+  output.classList.toggle('visible');
+}
+
+// ─── Export ───────────────────────────────────────────────────────────
+function exportPlan() {
+  const idea = document.getElementById('idea').value;
+  const date = new Date().toLocaleDateString('zh-CN');
+  let md = `# AI视频制作方案\n\n**创意念头**：${idea}\n**生成日期**：${date}\n\n---\n\n`;
+
+  const names = { director:'🎬 导演创意方向', art:'🎨 视觉艺术方案', character:'👤 角色一致性卡片', script:'✍️ 分场景剧本', storyboard:'🎞️ 分镜板', promptwriter:'⚡ AI生成提示词清单' };
+
+  Object.entries(generatedPlan).forEach(([key, val]) => {
+    md += `## ${names[key] || key}\n\n${val}\n\n---\n\n`;
+  });
+
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ai-video-plan-${Date.now()}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('✅ 方案已导出为 Markdown 文件');
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
